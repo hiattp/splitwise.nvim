@@ -113,7 +113,7 @@ local function get_edge_windows(cfg)
   }
 end
 
-local function get_neighbor_window(direction, cfg)
+local function get_neighbor_window(direction)
   -- Try to use builtin wincmd to move; if cursor moves, we have a neighbor
   local current = vim.api.nvim_get_current_win()
   local before = current
@@ -152,13 +152,6 @@ local function layout_contains_win(node, winid)
     end
   end
   return false
-end
-
-local function count_top_level_columns_via_layout(layout)
-  if layout[1] == 'row' then
-    return #layout[2]
-  end
-  return 1
 end
 
 local function get_branch_for_current_column(layout, current_win)
@@ -201,7 +194,7 @@ local function count_rows_in_branch(node)
   end
 end
 
-local function count_rows_in_current_column(cfg)
+local function count_rows_in_current_column()
   local layout = vim.fn.winlayout()
   local current = vim.api.nvim_get_current_win()
   local column_branch = get_branch_for_current_column(layout, current)
@@ -251,7 +244,7 @@ local function count_columns_in_branch(node)
   end
 end
 
-local function count_columns_in_current_row(cfg)
+local function count_columns_in_current_row()
   local layout = vim.fn.winlayout()
   local current = vim.api.nvim_get_current_win()
   local row_branch = get_branch_for_current_row(layout, current)
@@ -352,34 +345,6 @@ local function wrap_to_opposite_edge(direction, cfg)
     return true
   end
   return false
-end
-
-local function get_total_available_space(direction)
-  -- Get total available space in the current split layout
-  local tab = get_current_tabpage()
-  local wins = get_windows_in_tab(tab)
-  local cfg = get_config()
-  
-  if #wins <= 1 then
-    return 0 -- No point in resizing if there's only one window
-  end
-  
-  local total_width = 0
-  local total_height = 0
-  
-  for _, win in ipairs(wins) do
-    if not should_ignore_window(win, cfg) then
-      local _, _, height, width = get_win_bounds(win)
-      total_width = total_width + width
-      total_height = total_height + height
-    end
-  end
-  
-  if direction == "left" or direction == "right" then
-    return total_width
-  else
-    return total_height
-  end
 end
 
 local function find_parent_container_for_current_win(layout, current_win)
@@ -618,7 +583,7 @@ local function move(direction)
   local cfg = get_config()
 
   -- If neighbor exists, just move
-  local neighbor = get_neighbor_window(direction, cfg)
+  local neighbor = get_neighbor_window(direction)
   if neighbor then
     pcall(vim.api.nvim_set_current_win, neighbor)
     -- Auto-resize the newly focused window
@@ -629,10 +594,10 @@ local function move(direction)
   -- We are at the edge in that direction
   local can_create = false
   if direction == "left" or direction == "right" then
-    local num_columns = count_columns_in_current_row(cfg)
+    local num_columns = count_columns_in_current_row()
     can_create = num_columns < (cfg.max_columns or 1)
   else
-    local num_rows = count_rows_in_current_column(cfg)
+    local num_rows = count_rows_in_current_column()
     can_create = num_rows < (cfg.max_rows or 1)
   end
 
