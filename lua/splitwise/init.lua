@@ -317,7 +317,7 @@ local function resize_towards(direction, cfg)
         end
       end
     end
-    local ok_cmd, _ = pcall(vim.cmd, "vertical resize +" .. tonumber(cfg.resize_step_cols or 5))
+    local ok_cmd, _ = pcall(vim.cmd.vertical, "resize +" .. tonumber(cfg.resize_step_cols or 5))
     if disabled_fixwidth then
       pcall(vim.api.nvim_get_option_value, "winfixwidth", true, { win = win })
     end
@@ -550,15 +550,6 @@ local function auto_resize_focused_window(direction, cfg)
     return
   end
 
-  -- For units with multiple windows, we need to resize all windows in the unit
-  -- But for simplicity, we'll resize the current window and let Neovim adjust the others
-  local resize_cmd
-  if is_horizontal then
-    resize_cmd = string.format("vertical resize %d", target_size)
-  else
-    resize_cmd = string.format("resize %d", target_size)
-  end
-
   -- Temporarily disable winfixwidth if needed
   local disabled_fixwidth = false
   if is_horizontal and cfg.ignore_winfixwidth then
@@ -571,7 +562,15 @@ local function auto_resize_focused_window(direction, cfg)
     end
   end
 
-  pcall(vim.cmd, resize_cmd)
+  -- For units with multiple windows, we need to resize all windows in the unit
+  -- But for simplicity, we'll resize the current window and let Neovim adjust the others
+  if is_horizontal then
+    local params = string.format("resize %d", target_size)
+    pcall(vim.cmd.vertical, params)
+  else
+    pcall(vim.cmd.resize, target_size)
+  end
+
 
   -- Restore winfixwidth if we disabled it
   if disabled_fixwidth then
