@@ -113,7 +113,7 @@ local function get_edge_windows(cfg)
   }
 end
 
-local function get_neighbor_window(direction, cfg)
+local function get_neighbor_window(direction)
   -- Try to use builtin wincmd to move; if cursor moves, we have a neighbor
   local current = vim.api.nvim_get_current_win()
   local before = current
@@ -152,13 +152,6 @@ local function layout_contains_win(node, winid)
     end
   end
   return false
-end
-
-local function count_top_level_columns_via_layout(layout)
-  if layout[1] == 'row' then
-    return #layout[2]
-  end
-  return 1
 end
 
 local function get_branch_for_current_column(layout, current_win)
@@ -201,7 +194,7 @@ local function count_rows_in_branch(node)
   end
 end
 
-local function count_rows_in_current_column(cfg)
+local function count_rows_in_current_column()
   local layout = vim.fn.winlayout()
   local current = vim.api.nvim_get_current_win()
   local column_branch = get_branch_for_current_column(layout, current)
@@ -251,7 +244,7 @@ local function count_columns_in_branch(node)
   end
 end
 
-local function count_columns_in_current_row(cfg)
+local function count_columns_in_current_row()
   local layout = vim.fn.winlayout()
   local current = vim.api.nvim_get_current_win()
   local row_branch = get_branch_for_current_row(layout, current)
@@ -297,8 +290,8 @@ end
 
 local function can_resize_current(direction, cfg)
   local win = vim.api.nvim_get_current_win()
-  local fixwidth = vim.api.nvim_win_get_option(win, "winfixwidth")
-  local fixheight = vim.api.nvim_win_get_option(win, "winfixheight")
+  local fixwidth = vim.api.nvim_get_option_value("winfixwidth", { win = win })
+  local fixheight = vim.api.nvim_get_option_value("winfixheight", { win = win })
   if (direction == "left" or direction == "right") and fixwidth and not (cfg and cfg.ignore_winfixwidth) then
     return false
   end
@@ -316,17 +309,17 @@ local function resize_towards(direction, cfg)
     local win = vim.api.nvim_get_current_win()
     local disabled_fixwidth = false
     if cfg and cfg.ignore_winfixwidth then
-      local ok_get, fixwidth = pcall(vim.api.nvim_win_get_option, win, "winfixwidth")
+      local ok_get, fixwidth = pcall(vim.api.nvim_get_option_value, "winfixwidth", { win = win })
       if ok_get and fixwidth then
-        local ok_set = pcall(vim.api.nvim_win_set_option, win, "winfixwidth", false)
+        local ok_set = pcall(vim.api.nvim_get_option_value, "winfixwidth", false, { win = win })
         if ok_set then
           disabled_fixwidth = true
         end
       end
     end
-    local ok_cmd, _ = pcall(vim.cmd, "vertical resize +" .. tonumber(cfg.resize_step_cols or 5))
+    local ok_cmd, _ = pcall(vim.cmd.vertical, "resize +" .. tonumber(cfg.resize_step_cols or 5))
     if disabled_fixwidth then
-      pcall(vim.api.nvim_win_set_option, win, "winfixwidth", true)
+      pcall(vim.api.nvim_get_option_value, "winfixwidth", true, { win = win })
     end
     return ok_cmd
   else
@@ -354,34 +347,6 @@ local function wrap_to_opposite_edge(direction, cfg)
   return false
 end
 
-local function get_total_available_space(direction)
-  -- Get total available space in the current split layout
-  local tab = get_current_tabpage()
-  local wins = get_windows_in_tab(tab)
-  local cfg = get_config()
-  
-  if #wins <= 1 then
-    return 0 -- No point in resizing if there's only one window
-  end
-  
-  local total_width = 0
-  local total_height = 0
-  
-  for _, win in ipairs(wins) do
-    if not should_ignore_window(win, cfg) then
-      local _, _, height, width = get_win_bounds(win)
-      total_width = total_width + width
-      total_height = total_height + height
-    end
-  end
-  
-  if direction == "left" or direction == "right" then
-    return total_width
-  else
-    return total_height
-  end
-end
-
 local function find_parent_container_for_current_win(layout, current_win)
   -- Find the immediate parent container (row or col) that contains the current window
   local function search_node(node, path)
@@ -391,7 +356,7 @@ local function find_parent_container_for_current_win(layout, current_win)
       end
       return nil
     end
-    
+
     local children = node[2]
     for i, child in ipairs(children) do
       local child_path = {}
@@ -399,7 +364,7 @@ local function find_parent_container_for_current_win(layout, current_win)
         table.insert(child_path, p)
       end
       table.insert(child_path, {node = node, child_index = i})
-      
+
       local result = search_node(child, child_path)
       if result then
         return result
@@ -407,7 +372,7 @@ local function find_parent_container_for_current_win(layout, current_win)
     end
     return nil
   end
-  
+
   return search_node(layout, {})
 end
 
@@ -417,7 +382,7 @@ local function get_sibling_units_in_plane(direction)
   local layout = vim.fn.winlayout()
   local cfg = get_config()
   local is_horizontal = direction == "left" or direction == "right"
-  
+
   local function get_unit_dimensions(node)
     -- Returns the total width and height of a layout unit
     if node[1] == 'leaf' then
@@ -428,12 +393,12 @@ local function get_sibling_units_in_plane(direction)
       local _, _, height, width = get_win_bounds(win)
       return width, height, {win}
     end
-    
+
     local children = node[2]
     local node_type = node[1]
     local total_width, total_height = 0, 0
     local all_wins = {}
-    
+
     if node_type == 'row' then
       -- Side-by-side: widths add up, height is max
       local max_height = 0
@@ -459,10 +424,10 @@ local function get_sibling_units_in_plane(direction)
       end
       total_width = max_width
     end
-    
+
     return total_width, total_height, all_wins
   end
-  
+
   local function contains_current_win(wins)
     for _, win in ipairs(wins) do
       if win == current_win then
@@ -471,38 +436,38 @@ local function get_sibling_units_in_plane(direction)
     end
     return false
   end
-  
+
   -- Find the path to the current window
   local path = find_parent_container_for_current_win(layout, current_win)
   if not path or #path == 0 then
     return {}
   end
-  
+
   -- Look for the appropriate parent container based on movement direction
   local target_container = nil
-  
+
   -- Walk up the path to find a container that splits in the correct direction
   for i = #path, 1, -1 do
     local container = path[i].node
     local container_type = container[1]
-    
-    if (is_horizontal and container_type == 'row') or 
+
+    if (is_horizontal and container_type == 'row') or
        (not is_horizontal and container_type == 'col') then
       target_container = container
       break
     end
   end
-  
+
   -- If no appropriate container found, try the immediate parent
   if not target_container and #path > 0 then
     target_container = path[#path].node
   end
-  
+
   -- If still no container, use the root layout
   if not target_container then
     target_container = layout
   end
-  
+
   -- Extract units from the target container
   if target_container[1] == 'leaf' then
     -- Single window case
@@ -519,7 +484,7 @@ local function get_sibling_units_in_plane(direction)
     -- Multi-window container
     local units = {}
     local children = target_container[2]
-    
+
     for _, child in ipairs(children) do
       local width, height, wins = get_unit_dimensions(child)
       if #wins > 0 then
@@ -533,7 +498,7 @@ local function get_sibling_units_in_plane(direction)
     end
     return units
   end
-  
+
   return {}
 end
 
@@ -541,27 +506,27 @@ local function auto_resize_focused_window(direction, cfg)
   if not cfg.auto_resize_enabled then
     return
   end
-  
+
   local current_win = vim.api.nvim_get_current_win()
   local units = get_sibling_units_in_plane(direction)
-  
+
   -- Need at least 2 units to resize
   if #units < 2 then
     return
   end
-  
+
   -- Check if current window has resize restrictions
   if not can_resize_current(direction, cfg) then
     return
   end
-  
+
   local is_horizontal = direction == "left" or direction == "right"
   local target_ratio = cfg.auto_resize_ratio or 0.65
-  
+
   -- Calculate total space available among units and find current unit
   local total_space = 0
   local current_unit = nil
-  
+
   for _, unit in ipairs(units) do
     local size = is_horizontal and unit.width or unit.height
     total_space = total_space + size
@@ -569,48 +534,47 @@ local function auto_resize_focused_window(direction, cfg)
       current_unit = unit
     end
   end
-  
+
   if total_space == 0 or not current_unit then
     return
   end
-  
+
   local current_size = is_horizontal and current_unit.width or current_unit.height
-  
+
   -- Calculate target size and change needed
   local target_size = math.floor(total_space * target_ratio)
   local size_change = target_size - current_size
-  
+
   -- Only resize if it makes the window larger
   if size_change <= 0 then
     return
   end
-  
-  -- For units with multiple windows, we need to resize all windows in the unit
-  -- But for simplicity, we'll resize the current window and let Neovim adjust the others
-  local resize_cmd
-  if is_horizontal then
-    resize_cmd = string.format("vertical resize %d", target_size)
-  else
-    resize_cmd = string.format("resize %d", target_size)
-  end
-  
+
   -- Temporarily disable winfixwidth if needed
   local disabled_fixwidth = false
   if is_horizontal and cfg.ignore_winfixwidth then
-    local ok_get, fixwidth = pcall(vim.api.nvim_win_get_option, current_win, "winfixwidth")
+    local ok_get, fixwidth = pcall(vim.api.nvim_get_option_value, "winfixwidth", { win = current_win })
     if ok_get and fixwidth then
-      local ok_set = pcall(vim.api.nvim_win_set_option, current_win, "winfixwidth", false)
+      local ok_set = pcall(vim.api.nvim_get_option_value, "winfixwidth", false, { win = current_win })
       if ok_set then
         disabled_fixwidth = true
       end
     end
   end
-  
-  pcall(vim.cmd, resize_cmd)
-  
+
+  -- For units with multiple windows, we need to resize all windows in the unit
+  -- But for simplicity, we'll resize the current window and let Neovim adjust the others
+  if is_horizontal then
+    local params = string.format("resize %d", target_size)
+    pcall(vim.cmd.vertical, params)
+  else
+    pcall(vim.cmd.resize, target_size)
+  end
+
+
   -- Restore winfixwidth if we disabled it
   if disabled_fixwidth then
-    pcall(vim.api.nvim_win_set_option, current_win, "winfixwidth", true)
+    pcall(vim.api.nvim_get_option_value, "winfixwidth", true, { win = current_win })
   end
 end
 
@@ -618,7 +582,7 @@ local function move(direction)
   local cfg = get_config()
 
   -- If neighbor exists, just move
-  local neighbor = get_neighbor_window(direction, cfg)
+  local neighbor = get_neighbor_window(direction)
   if neighbor then
     pcall(vim.api.nvim_set_current_win, neighbor)
     -- Auto-resize the newly focused window
@@ -629,10 +593,10 @@ local function move(direction)
   -- We are at the edge in that direction
   local can_create = false
   if direction == "left" or direction == "right" then
-    local num_columns = count_columns_in_current_row(cfg)
+    local num_columns = count_columns_in_current_row()
     can_create = num_columns < (cfg.max_columns or 1)
   else
-    local num_rows = count_rows_in_current_column(cfg)
+    local num_rows = count_rows_in_current_column()
     can_create = num_rows < (cfg.max_rows or 1)
   end
 
